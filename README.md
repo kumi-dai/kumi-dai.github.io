@@ -1,1 +1,0 @@
-# kumi-dai.github.io
