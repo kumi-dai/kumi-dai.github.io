@@ -1,0 +1,433 @@
+<!-- ... existing code ... -->
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+              <input id="settingQueueAlert" type="checkbox" class="sr-only peer" />
+              <div class="w-11 h-6 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- GitHub / GitHub Pages 公開・動作設定カード -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center border border-slate-800 shrink-0">
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+              </svg>
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-base sm:text-lg font-bold text-slate-900">GitHub / GitHub Pages 公開・リンク設定</h2>
+                <span class="text-[10px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-300">無料ホスティング対応</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">この単一HTMLを <code class="font-mono bg-slate-100 px-1 rounded">index.html</code> としてGitHubへpushするだけで公開できます</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- GitHub公式クイックリンク -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <a href="https://github.com/new" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition">
+            <div>
+              <span class="text-[10px] font-bold text-slate-300 block">ステップ1</span>
+              <span class="text-xs font-bold">新規リポジトリを作成</span>
+            </div>
+            <span class="text-slate-300 font-bold text-sm">↗</span>
+          </a>
+          <a href="https://pages.github.com/" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 hover:bg-indigo-100/70 transition">
+            <div>
+              <span class="text-[10px] font-bold text-indigo-700 block">無料Web公開</span>
+              <span class="text-xs font-bold text-slate-900">GitHub Pages ガイド</span>
+            </div>
+            <span class="text-indigo-600 font-bold text-sm">↗</span>
+          </a>
+          <a href="https://github.com/features/actions" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 hover:bg-emerald-100/70 transition">
+            <div>
+              <span class="text-[10px] font-bold text-emerald-800 block">CI/CD 自動反映</span>
+              <span class="text-xs font-bold text-slate-900">GitHub Actions を見る</span>
+            </div>
+            <span class="text-emerald-700 font-bold text-sm">↗</span>
+          </a>
+        </div>
+
+        <!-- GitHubユーザー名・リポジトリ名入力 & リンク自動生成 -->
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-800">
+              GitHubリポジトリ情報（入力すると公開URL・各端末リンク・README用バッジを自動生成）
+            </span>
+            <button id="fillSampleGithubBtn" type="button" class="px-2.5 py-1 rounded bg-white border border-slate-300 text-slate-600 hover:bg-slate-100 text-[11px] font-semibold self-start sm:self-auto">
+              サンプルを入力
+            </button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input id="githubUserInput" type="text" placeholder="GitHubユーザー名 (例: your-name)" class="sm:col-span-5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+            <input id="githubRepoInput" type="text" placeholder="リポジトリ名 (例: cafeteria-map)" class="sm:col-span-5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+            <button id="applyGithubBtn" type="button" class="sm:col-span-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition shadow-xs">
+              反映
+            </button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
+            <div class="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200">
+              <span class="truncate text-slate-600">Pages URL: <strong id="previewGithubPagesUrl" class="font-mono text-slate-900">未設定</strong></span>
+              <button id="copyShareUrlBtn" type="button" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold shrink-0">コピー</button>
+            </div>
+            <div class="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200">
+              <span class="truncate text-slate-600">README.md 用リンク / 埋め込み</span>
+              <div class="flex items-center gap-1 shrink-0">
+                <button id="copyReadmeBadgeBtn" type="button" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">MDコピー</button>
+                <button id="copyIframeCodeBtn" type="button" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">iframe</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- デプロイ手順・コードスニペット切り替え -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-github-guide="web" class="github-guide-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition">
+              1. ブラウザから簡単公開
+            </button>
+            <button type="button" data-github-guide="cli" class="github-guide-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+              2. Gitコマンド (CLI)
+            </button>
+            <button type="button" data-github-guide="actions" class="github-guide-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+              3. GitHub Actions (自動)
+            </button>
+          </div>
+
+          <!-- ブラウザ簡単公開手順 -->
+          <div id="guide-web" class="github-guide-panel rounded-xl border border-slate-200 p-4 bg-slate-50/70 space-y-2">
+            <ol class="list-decimal list-inside text-xs text-slate-700 space-y-1.5 leading-relaxed">
+              <li><a href="https://github.com/new" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline font-bold">GitHub</a> でPublicリポジトリを作成します。</li>
+              <li>「Add file」→「Upload files」から、このHTMLファイルを <code class="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono">index.html</code> にリネームしてコミットします。</li>
+              <li>リポジトリ上部の <strong>Settings</strong> → 左メニューの <strong>Pages</strong> → Branch で <code class="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono">main</code> / <code class="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono">/ (root)</code> を選び <strong>Save</strong> を押します。</li>
+              <li>1〜2分後に <code class="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono">https://&lt;ユーザー名&gt;.github.io/&lt;リポジトリ名&gt;/</code> で公開されます。</li>
+            </ol>
+          </div>
+
+          <!-- Gitコマンド手順 -->
+          <div id="guide-cli" class="github-guide-panel hidden rounded-xl border border-slate-200 p-4 bg-slate-50/70 space-y-3">
+            <p class="text-xs text-slate-700">このファイルを <code class="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono">index.html</code> として保存したフォルダで以下を実行します。</p>
+            <div class="relative">
+              <pre id="gitCliSnippet" class="text-[11px] font-mono bg-slate-900 text-emerald-300 p-3.5 rounded-xl overflow-x-auto">git init
+git add index.html
+git commit -m "Initial commit: 食堂リアルタイム混雑マップ"
+git branch -M main
+git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO.git
+git push -u origin main</pre>
+              <button id="copyGitCliBtn" type="button" class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold transition">
+                コピー
+              </button>
+            </div>
+          </div>
+
+          <!-- GitHub Actions YAML手順 -->
+          <div id="guide-actions" class="github-guide-panel hidden rounded-xl border border-slate-200 p-4 bg-slate-50/70 space-y-3">
+            <p class="text-xs text-slate-700">リポジトリ内に <code class="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-mono">.github/workflows/pages.yml</code> を作成すると、push毎に自動デプロイされます。</p>
+            <div class="relative">
+              <pre id="ghActionsSnippet" class="text-[11px] font-mono bg-slate-900 text-sky-300 p-3.5 rounded-xl overflow-x-auto">name: Deploy to GitHub Pages
+on:
+  push:
+    branches: ["main"]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: "."
+      - id: deployment
+        uses: actions/deploy-pages@v4</pre>
+              <button id="copyGhActionsBtn" type="button" class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold transition">
+                コピー
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- スマートフォン向け・デスクトップ向けアプリ リンクカード（GitHub Pages連動） -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-5">
+        <div class="pb-4 border-b border-slate-100">
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">アプリ版リンク（スマートフォン / デスクトップ）</h2>
+          <p class="text-xs text-slate-500 mt-0.5">上で設定したGitHub Pages公開URL・リポジトリと連動し、各端末からワンタップでアクセスできます</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- スマートフォン向けアプリ -->
+          <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between gap-4">
+            <div class="space-y-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                  </svg>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">Mobile / iOS &amp; Android</span>
+                  <h3 class="text-sm font-bold text-slate-900 mt-0.5">スマートフォン向けリンク</h3>
+                </div>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                GitHub Pagesは標準でHTTPS配信されるため、iOS SafariやAndroid Chromeの「ホーム画面に追加」でアプリのように利用できます。
+              </p>
+            </div>
+
+            <div class="space-y-2">
+              <a id="linkMobileWeb" href="#github-mobile-web" target="_blank" rel="noopener noreferrer" data-app-link="スマートフォン向けGitHub Pages" class="app-download-link flex items-center justify-between w-full px-4 py-2.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition text-xs font-bold">
+                <span class="flex items-center gap-2">
+                  <span>📱</span>
+                  GitHub Pages版をスマホで開く
+                </span>
+                <span class="text-emerald-200">↗</span>
+              </a>
+              <button id="copyMobileGuideBtn" type="button" class="flex items-center justify-between w-full px-4 py-2 rounded-xl bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition text-xs font-semibold">
+                <span>📋 スマホ用公開URLをコピー（ホーム画面追加用）</span>
+                <span class="text-slate-400">コピー</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- デスクトップ向けアプリ -->
+          <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between gap-4">
+            <div class="space-y-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                  </svg>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded-full">Desktop / GitHub Repo &amp; Releases</span>
+                  <h3 class="text-sm font-bold text-slate-900 mt-0.5">デスクトップ向けリンク</h3>
+                </div>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                PCブラウザでの閲覧・アプリ化に加え、GitHubリポジトリやReleasesからソースコード・デスクトップ版を取得できます。
+              </p>
+            </div>
+
+            <div class="space-y-2">
+              <a id="linkDesktopWeb" href="#github-desktop-web" target="_blank" rel="noopener noreferrer" data-app-link="デスクトップ向けGitHub Pages" class="app-download-link flex items-center justify-between w-full px-4 py-2.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition text-xs font-bold">
+                <span class="flex items-center gap-2">
+                  <span>💻</span>
+                  GitHub Pages デスクトップ版で開く
+                </span>
+                <span class="text-indigo-200">↗</span>
+              </a>
+              <a id="linkGithubRepo" href="#github-repo" target="_blank" rel="noopener noreferrer" data-app-link="GitHubリポジトリ" class="app-download-link flex items-center justify-between w-full px-4 py-2.5 rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition text-xs font-bold">
+                <span class="flex items-center gap-2">
+                  <span>🐙</span>
+                  GitHub リポジトリ / Releases を開く
+                </span>
+                <span class="text-slate-400">↗</span>
+              </a>
+              <button id="copyDesktopShortcutBtn" type="button" class="flex items-center justify-between w-full px-4 py-2 rounded-xl bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition text-xs font-semibold">
+                <span>📋 PC用公開URLをコピー</span>
+                <span class="text-slate-400">コピー</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+<!-- ... existing code ... -->
+      settings: {
+        masterPush: true,
+        vacancyAlert: true,
+        vacancyThreshold: 20,
+        groupAlert: false,
+        menuAlert: true,
+        queueAlert: false,
+        githubUser: '',
+        githubRepo: '',
+      },
+    };
+
+    // クリップボードコピー共通関数
+    function copyTextToClipboard(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast(successMsg);
+    }
+
+    // GitHub Pages URL / リポジトリURLを算出
+    function getGithubUrls() {
+      const user = (state.settings.githubUser || '').trim();
+      const repo = (state.settings.githubRepo || '').trim();
+      if (!user || !repo) {
+        return { pagesUrl: '', repoUrl: '' };
+      }
+      return {
+        pagesUrl: `https://${user}.github.io/${repo}/`,
+        repoUrl: `https://github.com/${user}/${repo}`,
+      };
+    }
+
+    // GitHub情報をUI・アプリリンク・CLIコマンドへ反映
+    function syncGithubLinksUI() {
+      const user = (state.settings.githubUser || '').trim();
+      const repo = (state.settings.githubRepo || '').trim();
+      const { pagesUrl, repoUrl } = getGithubUrls();
+
+      const userInput = document.getElementById('githubUserInput');
+      const repoInput = document.getElementById('githubRepoInput');
+      const previewEl = document.getElementById('previewGithubPagesUrl');
+      const mobileLink = document.getElementById('linkMobileWeb');
+      const desktopLink = document.getElementById('linkDesktopWeb');
+      const repoLink = document.getElementById('linkGithubRepo');
+      const cliSnippet = document.getElementById('gitCliSnippet');
+
+      if (userInput && userInput.value !== user) userInput.value = user;
+      if (repoInput && repoInput.value !== repo) repoInput.value = repo;
+
+      if (pagesUrl) {
+        previewEl.textContent = pagesUrl;
+        mobileLink.href = pagesUrl;
+        desktopLink.href = pagesUrl;
+        repoLink.href = repoUrl;
+      } else {
+        previewEl.textContent = '未設定（ユーザー名とリポジトリ名を入力）';
+        mobileLink.href = '#github-mobile-web';
+        desktopLink.href = '#github-desktop-web';
+        repoLink.href = '#github-repo';
+      }
+
+      if (cliSnippet) {
+        const u = user || 'YOUR_USERNAME';
+        const r = repo || 'YOUR_REPO';
+        cliSnippet.textContent = `git init\ngit add index.html\ngit commit -m "Initial commit: 食堂リアルタイム混雑マップ"\ngit branch -M main\ngit remote add origin https://github.com/${u}/${r}.git\ngit push -u origin main`;
+      }
+    }
+
+    // 通知設定の読み込み・保存
+// ... existing code ...
+      if (state.settings.masterPush) {
+        detailGroup.classList.remove('opacity-50', 'pointer-events-none');
+      } else {
+        detailGroup.classList.add('opacity-50', 'pointer-events-none');
+      }
+      syncGithubLinksUI();
+    }
+
+    // 曜日別の日替わりメニューデータ
+// ... existing code ...
+      // JSONコピー
+      document.getElementById('copyJsonBtn').addEventListener('click', () => {
+        copyTextToClipboard(
+          document.getElementById('jsonStreamOutput').textContent,
+          'JSONデータをコピーしました'
+        );
+      });
+
+      // GitHubデプロイ手順タブ切替
+      document.querySelectorAll('.github-guide-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.github-guide-btn').forEach((b) => {
+            b.className = 'github-guide-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition';
+          });
+          btn.className = 'github-guide-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition';
+          document.querySelectorAll('.github-guide-panel').forEach((p) => p.classList.add('hidden'));
+          document.getElementById(`guide-${btn.dataset.githubGuide}`).classList.remove('hidden');
+        });
+      });
+
+      // サンプルGitHub情報入力
+      document.getElementById('fillSampleGithubBtn').addEventListener('click', () => {
+        document.getElementById('githubUserInput').value = 'cafeteria-dev';
+        document.getElementById('githubRepoInput').value = 'cafeteria-congestion-map';
+      });
+
+      // GitHubユーザー名・リポジトリ名反映
+      document.getElementById('applyGithubBtn').addEventListener('click', () => {
+        const user = document.getElementById('githubUserInput').value.trim();
+        const repo = document.getElementById('githubRepoInput').value.trim();
+        if ((user && !/^[a-zA-Z0-9-]+$/.test(user)) || (repo && !/^[a-zA-Z0-9._-]+$/.test(repo))) {
+          showToast('⚠️ 半角英数字・ハイフン・アンダースコアで入力してください');
+          return;
+        }
+        state.settings.githubUser = user;
+        state.settings.githubRepo = repo;
+        saveSettings();
+        syncGithubLinksUI();
+        showToast(user && repo ? '✅ GitHub Pages URL・コマンド・各リンクへ反映しました' : 'GitHub設定をクリアしました');
+      });
+
+      // 共有URL / README用Markdown / iframe / Gitコマンド / Actions YAML コピー
+      document.getElementById('copyShareUrlBtn').addEventListener('click', () => {
+        const { pagesUrl } = getGithubUrls();
+        copyTextToClipboard(pagesUrl || window.location.href, 'GitHub Pages 公開URLをコピーしました');
+      });
+
+      document.getElementById('copyReadmeBadgeBtn').addEventListener('click', () => {
+        const { pagesUrl } = getGithubUrls();
+        const url = pagesUrl || 'https://YOUR_USERNAME.github.io/YOUR_REPO/';
+        const md = `[![Live Demo](https://img.shields.io/badge/Demo-GitHub%20Pages-10b981?logo=github)](${url})`;
+        copyTextToClipboard(md, 'README.md用のデモバッジ（Markdown）をコピーしました');
+      });
+
+      document.getElementById('copyIframeCodeBtn').addEventListener('click', () => {
+        const { pagesUrl } = getGithubUrls();
+        const url = pagesUrl || 'https://YOUR_USERNAME.github.io/YOUR_REPO/';
+        const iframeTag = `<iframe src="${url}" width="100%" height="900" style="border:none;border-radius:12px;" title="食堂リアルタイム混雑マップ"></iframe>`;
+        copyTextToClipboard(iframeTag, '埋め込み用iframeコードをコピーしました');
+      });
+
+      document.getElementById('copyGitCliBtn').addEventListener('click', () => {
+        copyTextToClipboard(
+          document.getElementById('gitCliSnippet').textContent,
+          'Gitコマンドをコピーしました'
+        );
+      });
+
+      document.getElementById('copyGhActionsBtn').addEventListener('click', () => {
+        copyTextToClipboard(
+          document.getElementById('ghActionsSnippet').textContent,
+          'GitHub Actions (pages.yml) をコピーしました'
+        );
+      });
+
+      document.getElementById('copyMobileGuideBtn').addEventListener('click', () => {
+        const { pagesUrl } = getGithubUrls();
+        copyTextToClipboard(pagesUrl || window.location.href, 'スマホ用公開URLをコピーしました（ホーム画面に追加して利用できます）');
+      });
+
+      document.getElementById('copyDesktopShortcutBtn').addEventListener('click', () => {
+        const { pagesUrl } = getGithubUrls();
+        copyTextToClipboard(pagesUrl || window.location.href, 'PC用公開URLをコピーしました');
+      });
+
+      // 通知設定のイベントリスナー
+// ... existing code ...
+      // スマホ・デスクトップアプリリンクのクリック処理
+      document.querySelectorAll('.app-download-link').forEach((link) => {
+        link.addEventListener('click', (e) => {
+          const href = link.getAttribute('href') || '';
+          if (href.startsWith('#')) {
+            e.preventDefault();
+            showToast('ℹ️ 上の「GitHubユーザー名・リポジトリ名」を設定すると、ここから直接開けます');
+          }
+        });
+      });
+    });
+  </script>
+</body>
+</html>
