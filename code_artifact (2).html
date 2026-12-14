@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>食堂 混雑・空き席マップ</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans JP & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', '"Inter"', 'sans-serif'],
+            mono: ['"Inter"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .pb-safe {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    /* 荷物のみ（離席中）用の斜線パターン */
+    .baggage-pattern {
+      background-color: #fef3c7;
+      background-image: repeating-linear-gradient(
+        -45deg,
+        #fde68a,
+        #fde68a 5px,
+        #fef9c3 5px,
+        #fef9c3 10px
+      );
+    }
+
+    /* 柱の×印表現 */
+    .pillar-cross {
+      background:
+        linear-gradient(to top right, transparent calc(50% - 1px), #64748b calc(50% - 1px), #64748b calc(50% + 1px), transparent calc(50% + 1px)),
+        linear-gradient(to bottom right, transparent calc(50% - 1px), #64748b calc(50% - 1px), #64748b calc(50% + 1px), transparent calc(50% + 1px));
+      background-color: #f8fafc;
+    }
+
+    /* 人数フィルター一致時の青いパルス枠 */
+    @keyframes bluePulseRing {
+      0%, 100% {
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.75);
+      }
+      50% {
+        box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.18);
+      }
+    }
+    .group-highlight {
+      animation: bluePulseRing 1.6s infinite ease-in-out;
+    }
+
+    /* プッシュ通知バナーアニメーション */
+    @keyframes slideInRight {
+      from {
+        opacity: 0;
+        transform: translateY(-8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .notify-slide-in {
+      animation: slideInRight 0.25s ease-out forwards;
+    }
+
+    .scroll-touch {
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased">
+
+  <!-- =========================================================
+       1. シンプルなヘッダー（普段はクリーンに、必要時のみデモ操作を展開）
+  ========================================================== -->
+  <header class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4">
+      <div class="h-14 flex items-center justify-between gap-2">
+        <!-- 左：アプリ名 ＆ 営業時間 -->
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 002-2V2M7 2v20M21 15V2v0a5 5 0 00-5 5v6c0 1.1.9 2 2 2h3zm0 0v7" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-base font-extrabold text-slate-900 leading-none truncate">食堂 空き席マップ</h1>
+            <div class="flex items-center gap-1.5 text-[11px] text-slate-500 mt-1 leading-none">
+              <span>11:30–13:00</span>
+              <span class="text-slate-300">•</span>
+              <span class="inline-flex items-center gap-1">
+                <span class="relative flex h-1.5 w-1.5">
+                  <span id="livePing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+                </span>
+                <span id="lastUpdatedTime" class="font-mono">--:--</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右：混雑ステータスバッジ ＆ デモ操作トグル -->
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="congestionBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+            <span id="congestionBadgeText">空いています</span>
+          </span>
+          <button id="toggleDemoBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition" title="カメラ検知シミュレーターを開く">
+            デモ
+          </button>
+        </div>
+      </div>
+
+      <!-- PC・タブレット向け4タブ（スッキリしたセグメント風） -->
+      <nav class="hidden md:flex items-center gap-1 pb-2.5" aria-label="メインナビゲーション">
+        <button data-tab="map" class="tab-btn active px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition">
+          座席マップ
+        </button>
+        <button data-tab="menu" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">
+          日替わりメニュー
+        </button>
+        <button data-tab="trend" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">
+          混雑予測
+        </button>
+        <button data-tab="settings" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">
+          設定
+        </button>
+      </nav>
+    </div>
+
+    <!-- 折りたたみ式 デモ操作パネル（初期非表示で画面を広く保つ） -->
+    <div id="demoDrawer" class="hidden bg-slate-900 text-slate-100 border-t border-slate-800">
+      <div class="max-w-5xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="toggleAutoSimBtn" type="button" class="px-2.5 py-1 rounded-md font-bold bg-emerald-600 text-white hover:bg-emerald-500 transition">
+            自動更新 ON
+          </button>
+          <button id="presetPeakBtn" type="button" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-rose-300 transition">昼ピーク</button>
+          <button id="presetQuietBtn" type="button" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-sky-300 transition">空き時間</button>
+          <button id="presetClosingBtn" type="button" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-amber-300 transition">閉店間際</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-slate-400">注文待ち:</span>
+          <button id="queueMinusBtn" type="button" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 font-bold">−</button>
+          <span id="simQueueCount" class="font-mono font-bold text-amber-300 w-7 text-center">6人</span>
+          <button id="queuePlusBtn" type="button" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 font-bold">＋</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       2. メインコンテンツ
+  ========================================================== -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-4 pb-24 md:pb-12 space-y-4">
+
+    <!-- =======================================================
+         TAB 1: 座席マップ（最重要情報を最上部に集約）
+    ======================================================== -->
+    <section id="tab-map" class="tab-content space-y-4">
+
+      <!-- 3つの主要指標（カウンター空き / テーブル空き / 注文待ち） -->
+      <div class="grid grid-cols-3 gap-2 sm:gap-3">
+        <!-- カウンター -->
+        <div class="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200/80 shadow-2xs">
+          <span class="text-[11px] sm:text-xs font-semibold text-slate-500 block">カウンター空き</span>
+          <div class="flex items-baseline gap-1 mt-1">
+            <span id="counterEmptyCount" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 font-mono leading-none">0</span>
+            <span class="text-[11px] sm:text-xs text-slate-400 font-medium">/ 10</span>
+          </div>
+        </div>
+
+        <!-- テーブル -->
+        <div class="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200/80 shadow-2xs">
+          <span class="text-[11px] sm:text-xs font-semibold text-slate-500 block">テーブル空き</span>
+          <div class="flex items-baseline gap-1 mt-1">
+            <span id="tableEmptyCount" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 font-mono leading-none">0</span>
+            <span class="text-[11px] sm:text-xs text-slate-400 font-medium">/ 118</span>
+          </div>
+        </div>
+
+        <!-- 注文待ち列（β） -->
+        <div class="bg-white rounded-2xl p-3 sm:p-4 border border-amber-200/90 shadow-2xs">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[11px] sm:text-xs font-semibold text-amber-900 truncate">注文待ち</span>
+            <span class="text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 shrink-0">β</span>
+          </div>
+          <div class="flex items-baseline gap-1 mt-1">
+            <span id="queueCountSummary" class="text-2xl sm:text-3xl font-extrabold text-amber-600 font-mono leading-none">6</span>
+            <span class="text-[11px] sm:text-xs text-slate-500 font-medium">人<span class="hidden sm:inline">（約<span id="queueWaitMinSummary">3</span>分）</span></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 座席マップカード -->
+      <div class="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200/80 shadow-2xs space-y-3.5">
+
+        <!-- フィルター & 全体表示切替 -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <button data-filter="all" class="filter-btn active px-3 py-1.5 rounded-full text-xs font-bold bg-slate-900 text-white transition shrink-0">すべて</button>
+            <button data-filter="group2" class="filter-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition shrink-0">2人〜</button>
+            <button data-filter="group4" class="filter-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition shrink-0">4人〜</button>
+            <button data-filter="group5" class="filter-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition shrink-0">5〜6人</button>
+          </div>
+          <button id="toggleMapZoomBtn" type="button" class="md:hidden px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 shrink-0 active:scale-95 transition">
+            <span id="mapZoomLabel">全体表示</span>
+          </button>
+        </div>
+
+        <!-- 最小限の凡例 -->
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block"></span>余裕あり（5〜6席 / 空）</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-amber-400 inline-block"></span>残りわずか（3〜4席）</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-slate-300 inline-block"></span>満席相当（0〜2席）</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs baggage-pattern border border-amber-400 inline-block"></span>荷物のみ</span>
+        </div>
+
+        <!-- 平面図フロアマップ -->
+        <div id="mapScrollWrapper" class="overflow-x-auto scroll-touch pb-2">
+          <div id="mapScaleContainer" class="origin-top-left transition-transform duration-200">
+            <div id="floorMapInner" class="relative min-w-[740px] max-w-[900px] mx-auto bg-slate-50/40 rounded-xs border-l-4 border-t-4 border-r-2 border-slate-800 select-none">
+
+              <!-- 下壁 & 出入口（テーブル群と提供カウンターの中間） -->
+              <div class="absolute bottom-0 left-0 h-1 bg-slate-800" style="width: 71%;"></div>
+              <div class="absolute bottom-0 right-0 h-1 bg-slate-800" style="width: 14%;"></div>
+              <div class="absolute -bottom-3 left-[71%] w-[15%] text-center">
+                <span class="inline-block bg-white text-slate-700 border border-slate-300 px-2 py-0.5 rounded-full text-[10px] font-bold shadow-2xs whitespace-nowrap">
+                  出入口
+                </span>
+              </div>
+
+              <div class="relative p-3 sm:p-4 pb-8">
+                <!-- 上壁沿いカウンター（2席×5ブース＝10席を1席ずつ表示） -->
+                <div class="flex items-center mb-5 -mt-3 -ml-3 sm:-mt-4 sm:-ml-4">
+                  <div id="counterRow" class="flex items-stretch gap-1.5 p-1.5 bg-slate-100/90 border-b-2 border-r-2 border-slate-400"></div>
+                  <span class="ml-3 text-[11px] font-medium text-slate-400 whitespace-nowrap">カウンター席</span>
+                </div>
+
+                <!-- メインフロア：左テーブル群(9) + 右設備＆配膳カウンター(3) -->
+                <div class="grid grid-cols-12 gap-x-3">
+                  <!-- 左〜中央：1〜5段目テーブル群 -->
+                  <div class="col-span-9 space-y-4 pr-1">
+                    <div id="row1Container" class="grid grid-cols-5 gap-2.5 items-center"></div>
+                    <div id="row2Container" class="grid grid-cols-5 gap-2.5 items-center"></div>
+                    <div id="row3Container" class="grid grid-cols-5 gap-2.5 items-center"></div>
+                    <div id="row4Container" class="grid grid-cols-5 gap-2.5 pt-1"></div>
+                    <div id="row5Container" class="grid grid-cols-5 gap-2.5"></div>
+                  </div>
+
+                  <!-- 右側エリア：設備 ＋ 注文待ち列 ＋ 縦長配膳カウンター -->
+                  <div class="col-span-3 flex flex-col justify-between items-end">
+                    <div class="h-12"></div>
+
+                    <!-- 給茶・返却口 ＆ ゴミ箱 -->
+                    <div class="w-full flex items-center justify-end gap-1.5 mb-4 pr-1">
+                      <div class="flex-1 max-w-[104px] h-8 bg-white border border-slate-400 rounded flex items-center justify-center text-[10px] font-semibold text-slate-500">
+                        給茶・返却
+                      </div>
+                      <div class="w-8 h-8 bg-white border border-slate-400 rounded flex items-center justify-center text-xs" title="ゴミ箱">
+                        🗑️
+                      </div>
+                    </div>
+
+                    <!-- 注文待ち列 ＋ 配膳カウンター -->
+                    <div class="w-full flex-1 flex items-stretch justify-end gap-2 -mr-3 sm:-mr-4 -mb-8">
+                      <div class="flex-1 flex flex-col items-center justify-center p-2 mb-9 rounded-xl bg-amber-50/70 border border-dashed border-amber-300 text-center">
+                        <span class="text-[10px] font-semibold text-amber-800">注文待ち</span>
+                        <div id="mapQueueIcons" class="flex flex-wrap justify-center gap-0.5 my-1 text-xs leading-none max-w-[72px]"></div>
+                        <span class="text-xs font-extrabold text-amber-800 font-mono">約<span id="mapQueueCount">6</span>人</span>
+                      </div>
+
+                      <div class="w-10 sm:w-11 min-h-[240px] bg-slate-100 border-l-2 border-t-2 border-slate-500 flex items-center justify-center shrink-0">
+                        <span class="text-[11px] font-bold text-slate-600 tracking-widest" style="writing-mode: vertical-rl;">
+                          配膳・提供カウンター
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="text-[11px] text-slate-400 text-center">
+          席をタップすると詳細の確認・状態変更ができます
+        </p>
+      </div>
+
+      <!-- 本日の日替わりメニュー（1行コンパクト導線） -->
+      <button id="goToMenuBanner" type="button" class="w-full text-left bg-white hover:bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 flex items-center justify-between gap-3 transition shadow-2xs">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="text-2xl shrink-0">🍗</span>
+          <div class="min-w-0">
+            <span class="text-[11px] font-semibold text-slate-400 block">本日のAランチ</span>
+            <p class="text-xs sm:text-sm font-bold text-slate-800 truncate">鶏の唐揚げ おろしポン酢定食（¥550）ほか</p>
+          </div>
+        </div>
+        <span class="text-xs font-bold text-emerald-700 shrink-0">メニュー →</span>
+      </button>
+    </section>
+
+    <!-- =======================================================
+         TAB 2: 日替わりメニュー
+    ======================================================== -->
+    <section id="tab-menu" class="tab-content hidden space-y-4">
+      <div class="flex items-baseline justify-between px-1">
+        <h2 class="text-base sm:text-lg font-extrabold text-slate-900">本日の日替わり</h2>
+        <span class="text-xs text-slate-500">11:30–13:00（L.O. 12:50）</span>
+      </div>
+
+      <div id="dailyMenuGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+
+      <!-- 週間スケジュール -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-2xs">
+        <h3 class="text-sm font-bold text-slate-900 mb-3">週間メニュー（月〜金）</h3>
+        <div class="overflow-x-auto scroll-touch">
+          <table class="w-full text-left text-xs border-collapse min-w-[500px]">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-400">
+                <th class="py-2 px-2.5 font-semibold">曜日</th>
+                <th class="py-2 px-2.5 font-semibold">Aランチ</th>
+                <th class="py-2 px-2.5 font-semibold">Bランチ</th>
+                <th class="py-2 px-2.5 font-semibold">麺 / 丼</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-slate-700">
+              <tr class="bg-emerald-50/60">
+                <td class="py-2.5 px-2.5 font-bold text-emerald-700">月（本日）</td>
+                <td class="py-2.5 px-2.5 font-medium">鶏の唐揚げ おろしポン酢</td>
+                <td class="py-2.5 px-2.5">サバの味噌煮</td>
+                <td class="py-2.5 px-2.5">五目ラーメン / 豚キムチ丼</td>
+              </tr>
+              <tr>
+                <td class="py-2.5 px-2.5 font-semibold">火</td>
+                <td class="py-2.5 px-2.5">ロースとんかつ</td>
+                <td class="py-2.5 px-2.5">鮭の塩焼き＆筑前煮</td>
+                <td class="py-2.5 px-2.5">担々麺 / 親子丼</td>
+              </tr>
+              <tr>
+                <td class="py-2.5 px-2.5 font-semibold">水</td>
+                <td class="py-2.5 px-2.5">デミグラスハンバーグ</td>
+                <td class="py-2.5 px-2.5">白身魚フライ タルタル</td>
+                <td class="py-2.5 px-2.5">きつねうどん / ビビンバ丼</td>
+              </tr>
+              <tr>
+                <td class="py-2.5 px-2.5 font-semibold">木</td>
+                <td class="py-2.5 px-2.5">豚の生姜焼き</td>
+                <td class="py-2.5 px-2.5">アジフライ＆ひじき煮</td>
+                <td class="py-2.5 px-2.5">味噌ラーメン / 麻婆豆腐丼</td>
+              </tr>
+              <tr>
+                <td class="py-2.5 px-2.5 font-semibold">金</td>
+                <td class="py-2.5 px-2.5">チキン南蛮</td>
+                <td class="py-2.5 px-2.5">赤魚の煮付け</td>
+                <td class="py-2.5 px-2.5">カレーうどん / カツ丼</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         TAB 3: 混雑予測（11:30〜13:00）
+    ======================================================== -->
+    <section id="tab-trend" class="tab-content hidden space-y-4">
+      <!-- おすすめ時間帯 -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-2xs flex items-center justify-between gap-4">
+        <div>
+          <span class="text-[11px] font-bold text-emerald-700">狙い目の時間帯</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5">11:30–11:50 / 12:40–13:00</h2>
+          <p class="text-xs text-slate-500 mt-1">12:10〜12:30は混雑率90%超えのピークです。</p>
+        </div>
+        <div class="text-right shrink-0">
+          <span class="text-[11px] text-slate-400 block">ピーク</span>
+          <span class="text-xl font-extrabold font-mono text-rose-600">12:20</span>
+        </div>
+      </div>
+
+      <!-- 10分刻みグラフ -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-2xs">
+        <div class="flex items-center justify-between mb-5">
+          <h3 class="text-sm font-bold text-slate-900">時間帯別 混雑予測</h3>
+          <div class="flex items-center gap-3 text-[11px] text-slate-500">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block"></span>空き</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-amber-400 inline-block"></span>やや混雑</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block"></span>ピーク</span>
+          </div>
+        </div>
+        <div class="overflow-x-auto scroll-touch">
+          <div class="min-w-[420px]">
+            <div id="trendChartContainer" class="h-52 flex items-end justify-between gap-2 pt-6 pb-2 border-b border-slate-200 relative">
+              <div class="absolute inset-x-0 top-1/2 border-t border-dashed border-slate-200 pointer-events-none"></div>
+            </div>
+            <div id="trendLabelsContainer" class="flex justify-between gap-2 pt-2 text-[10px] sm:text-xs font-mono text-slate-500"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         TAB 4: 設定（通知設定 ＋ 折りたたみ式システム情報）
+    ======================================================== -->
+    <section id="tab-settings" class="tab-content hidden space-y-4">
+
+      <!-- 通知マスタースイッチ -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-2xs flex items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm sm:text-base font-extrabold text-slate-900">通知設定</h2>
+          <p class="text-xs text-slate-500 mt-0.5">空き席・待ち列・日替わりメニューを通知</p>
+        </div>
+        <label class="inline-flex items-center cursor-pointer shrink-0">
+          <input id="notifyMasterToggle" type="checkbox" class="sr-only peer" checked />
+          <div class="relative w-11 h-6 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+        </label>
+      </div>
+
+      <!-- 通知詳細リスト -->
+      <div id="notifySettingsBody" class="space-y-4 transition-opacity duration-200">
+        <!-- 空き席・待ち列 -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs divide-y divide-slate-100">
+          <!-- 空き席アラート -->
+          <div class="p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs sm:text-sm font-bold text-slate-800">空き席アラート</p>
+                <p class="text-[11px] text-slate-500">指定エリアの空きが条件以上になったら通知</p>
+              </div>
+              <label class="inline-flex items-center cursor-pointer shrink-0">
+                <input id="notifySeatToggle" type="checkbox" class="sr-only peer" checked />
+                <div class="relative w-10 h-5 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+              </label>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <select id="notifySeatArea" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="all">対象：食堂全体（128席）</option>
+                <option value="counter">対象：カウンター席（10席）</option>
+                <option value="table">対象：テーブル席（118席）</option>
+              </select>
+              <div class="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                <input id="notifySeatThreshold" type="range" min="1" max="80" value="20" class="flex-1 accent-emerald-600 cursor-pointer" />
+                <span class="text-xs font-bold font-mono text-emerald-700 shrink-0"><span id="notifySeatThresholdVal">20</span>席以上</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 注文待ち列 -->
+          <div class="p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs sm:text-sm font-bold text-slate-800">注文待ち列アラート（β）</p>
+                <p class="text-[11px] text-slate-500">待ち人数が指定以下になったら通知</p>
+              </div>
+              <label class="inline-flex items-center cursor-pointer shrink-0">
+                <input id="notifyQueueToggle" type="checkbox" class="sr-only peer" checked />
+                <div class="relative w-10 h-5 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+              </label>
+            </div>
+            <div class="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+              <input id="notifyQueueThreshold" type="range" min="0" max="15" value="3" class="flex-1 accent-amber-500 cursor-pointer" />
+              <span class="text-xs font-bold font-mono text-amber-700 shrink-0"><span id="notifyQueueThresholdVal">3</span>人以下</span>
+            </div>
+          </div>
+
+          <!-- 混雑緩和 -->
+          <div class="p-4 sm:p-5 flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs sm:text-sm font-bold text-slate-800">混雑緩和のお知らせ</p>
+              <p class="text-[11px] text-slate-500">混雑率が55%未満になったら通知</p>
+            </div>
+            <label class="inline-flex items-center cursor-pointer shrink-0">
+              <input id="notifyQuietToggle" type="checkbox" class="sr-only peer" />
+              <div class="relative w-10 h-5 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+            </label>
+          </div>
+        </div>
+
+        <!-- 定時配信 -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs divide-y divide-slate-100">
+          <div class="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs sm:text-sm font-bold text-slate-800">日替わりメニュー配信（11:00）</p>
+            </div>
+            <label class="inline-flex items-center cursor-pointer shrink-0">
+              <input id="notifyMenuToggle" type="checkbox" class="sr-only peer" checked />
+              <div class="relative w-10 h-5 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+            </label>
+          </div>
+          <div class="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs sm:text-sm font-bold text-slate-800">営業開始5分前（11:25）</p>
+            </div>
+            <label class="inline-flex items-center cursor-pointer shrink-0">
+              <input id="notifyOpenToggle" type="checkbox" class="sr-only peer" />
+              <div class="relative w-10 h-5 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+            </label>
+          </div>
+          <div class="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs sm:text-sm font-bold text-slate-800">ラストオーダー5分前（12:45）</p>
+            </div>
+            <label class="inline-flex items-center cursor-pointer shrink-0">
+              <input id="notifyLoToggle" type="checkbox" class="sr-only peer" checked />
+              <div class="relative w-10 h-5 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+            </label>
+          </div>
+        </div>
+
+        <!-- 保存・テストボタン -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button id="testNotifyBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">
+            テスト通知を送る
+          </button>
+          <div class="flex items-center gap-2">
+            <button id="resetSettingsBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-700 transition">
+              初期値に戻す
+            </button>
+            <button id="saveSettingsBtn" type="button" class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-500 transition shadow-2xs">
+              保存する
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- システム連携・プライバシー情報（折りたたみでスッキリ） -->
+      <details class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden group">
+        <summary class="p-4 sm:p-5 text-xs sm:text-sm font-bold text-slate-700 cursor-pointer flex items-center justify-between list-none">
+          <span>カメラシステム連携・プライバシー情報</span>
+          <span class="text-slate-400 text-xs group-open:rotate-180 transition-transform">▼</span>
+        </summary>
+        <div class="px-4 sm:px-5 pb-5 pt-1 border-t border-slate-100 space-y-4 text-xs text-slate-600">
+          <p class="leading-relaxed">
+            天井カメラ（全4台稼働中）はエッジ端末内で着席・人数判定のみを行い、<strong>映像データは一切保存・外部送信されません</strong>。
+          </p>
+          <div class="bg-slate-900 rounded-xl p-3.5 text-slate-100">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[11px] font-mono text-emerald-400">GET /api/v1/cafeteria/realtime</span>
+              <button id="copyJsonBtn" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 transition">コピー</button>
+            </div>
+            <pre id="jsonStreamOutput" class="text-[11px] font-mono text-sky-300 overflow-auto max-h-56 leading-relaxed"></pre>
+          </div>
+        </div>
+      </details>
+
+    </section>
+  </main>
+
+  <!-- =========================================================
+       3. スマホ向け固定ボトムナビゲーション（4タブ）
+  ========================================================== -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe" aria-label="モバイルナビゲーション">
+    <div class="grid grid-cols-4 h-14">
+      <button data-tab="map" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-emerald-700 font-bold transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+        </svg>
+        <span class="text-[10px]">マップ</span>
+      </button>
+      <button data-tab="menu" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+        <span class="text-[10px]">メニュー</span>
+      </button>
+      <button data-tab="trend" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+        </svg>
+        <span class="text-[10px]">予測</span>
+      </button>
+      <button data-tab="settings" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span class="text-[10px]">設定</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- =========================================================
+       4. テーブル詳細モーダル（スマホではボトムシート風）
+  ========================================================== -->
+  <div id="unitModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-xs sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 pb-7 sm:pb-5 shadow-xl pb-safe">
+      <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="modalUnitId" class="px-2 py-0.5 rounded bg-slate-900 text-white font-mono font-bold text-xs">T1</span>
+            <h3 id="modalUnitTitle" class="font-bold text-slate-900 text-sm">6人掛けテーブル</h3>
+          </div>
+          <p id="modalUnitSummary" class="text-xs text-slate-500 mt-0.5">空き 5 / 6 席</p>
+        </div>
+        <button id="closeModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 transition" aria-label="閉じる">✕</button>
+      </div>
+
+      <div class="py-5">
+        <div id="modalSeatLayout" class="bg-slate-50 rounded-xl p-4 border border-slate-200/80 flex items-center justify-center"></div>
+        <p class="text-[11px] text-center text-slate-400 mt-3">
+          各席をタップで「空席 → 着席 → 荷物」切替
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト & プッシュ通知バナー -->
+  <div id="toastContainer" class="fixed bottom-16 md:bottom-4 right-4 left-4 sm:left-auto z-50 pointer-events-none flex flex-col items-center sm:items-end"></div>
+  <div id="notificationBannerContainer" class="fixed top-16 right-4 z-50 w-[calc(100vw-2rem)] max-w-sm space-y-2 pointer-events-none"></div>
+
+  <!-- =========================================================
+       5. アプリケーションロジック
+  ========================================================== -->
+  <script>
+    const DEFAULT_NOTIFY_SETTINGS = {
+      master: true,
+      seatAlert: true,
+      seatArea: 'all',
+      seatThreshold: 20,
+      quietAlert: false,
+      queueAlert: true,
+      queueThreshold: 3,
+      menuDaily: true,
+      openRemind: false,
+      loRemind: true,
+    };
+
+    const DAILY_MENUS = [
+      { tag: 'Aランチ', icon: '🍗', name: '鶏の唐揚げ おろしポン酢定食', price: 550, kcal: 740, status: '販売中', statusCls: 'text-emerald-700 bg-emerald-50' },
+      { tag: 'Bランチ', icon: '🐟', name: 'サバの味噌煮定食', price: 530, kcal: 620, status: 'あとわずか', statusCls: 'text-amber-700 bg-amber-50' },
+      { tag: '日替わり麺', icon: '🍜', name: 'あんかけ五目ラーメン', price: 480, kcal: 680, status: '販売中', statusCls: 'text-emerald-700 bg-emerald-50' },
+      { tag: '日替わり丼', icon: '🍚', name: '豚キムチ温玉丼', price: 500, kcal: 790, status: '売切', statusCls: 'text-slate-500 bg-slate-100' },
+    ];
+
+    const TREND_DATA = [
+      { time: '11:30', rate: 22 },
+      { time: '11:40', rate: 38 },
+      { time: '11:50', rate: 56 },
+      { time: '12:00', rate: 78 },
+      { time: '12:10', rate: 92 },
+      { time: '12:20', rate: 96 },
+      { time: '12:30', rate: 84 },
+      { time: '12:40', rate: 58 },
+      { time: '12:50', rate: 32 },
+      { time: '13:00', rate: 12 },
+    ];
+
+    const state = {
+      units: [],
+      filter: 'all',
+      autoSim: true,
+      mapFitMode: false,
+      queueCount: 6,
+      selectedUnitId: null,
+      simIntervalId: null,
+      notifications: { ...DEFAULT_NOTIFY_SETTINGS },
+      lastAlertTimestamps: { seat: 0, queue: 0, quiet: 0 },
+    };
+
+    function createInitialSeats(count, occupiedProb = 0.4, baggageProb = 0.05) {
+      return Array.from({ length: count }, () => {
+        const r = Math.random();
+        if (r < occupiedProb) return 'occupied';
+        if (r < occupiedProb + baggageProb) return 'baggage';
+        return 'empty';
+      });
+    }
+
+    function initUnitsData() {
+      const units = [];
+      // 上壁沿いカウンター：2席×5ブース（C1〜C10）
+      for (let b = 1; b <= 5; b++) {
+        units.push({
+          id: `CB${b}`,
+          type: 'counter',
+          capacity: 2,
+          seatLabels: [`C${(b - 1) * 2 + 1}`, `C${(b - 1) * 2 + 2}`],
+          seats: createInitialSeats(2),
+        });
+      }
+      // 1段目：横向き6人掛け×4（T1〜T4）＋4人掛け×1（T5）
+      for (let i = 1; i <= 4; i++) units.push({ id: `T${i}`, type: 'table', row: 1, capacity: 6, orientation: 'horizontal', seats: createInitialSeats(6) });
+      units.push({ id: 'T5', type: 'table', row: 1, capacity: 4, orientation: 'horizontal', seats: createInitialSeats(4) });
+      // 2段目：横向き6人掛け×4（T6〜T9）
+      for (let i = 6; i <= 9; i++) units.push({ id: `T${i}`, type: 'table', row: 2, capacity: 6, orientation: 'horizontal', seats: createInitialSeats(6) });
+      // 3段目：横向き6人掛け×3（T10〜T12）
+      for (let i = 10; i <= 12; i++) units.push({ id: `T${i}`, type: 'table', row: 3, capacity: 6, orientation: 'horizontal', seats: createInitialSeats(6) });
+      // 4〜5段目：縦向き6人掛け×8（T13〜T20）
+      for (let i = 13; i <= 16; i++) units.push({ id: `T${i}`, type: 'table', row: 4, capacity: 6, orientation: 'vertical', seats: createInitialSeats(6) });
+      for (let i = 17; i <= 20; i++) units.push({ id: `T${i}`, type: 'table', row: 5, capacity: 6, orientation: 'vertical', seats: createInitialSeats(6) });
+      state.units = units;
+    }
+
+    function countEmpty(unit) {
+      return unit.seats.filter((s) => s === 'empty').length;
+    }
+
+    function nextSeatStatus(s) {
+      return s === 'empty' ? 'occupied' : s === 'occupied' ? 'baggage' : 'empty';
+    }
+
+    function getStatusLabel(s) {
+      return s === 'empty' ? '空席' : s === 'occupied' ? '着席' : '荷物';
+    }
+
+    // テーブル色分け：6人席(5~6緑/3~4黄/0~2グレー)、4人席(3~4緑/0~2グレー)
+    function getTableStyle(unit) {
+      const empty = countEmpty(unit);
+      if (unit.capacity === 6) {
+        if (empty >= 5) return { bg: 'bg-emerald-100 hover:bg-emerald-200/80 border-emerald-500', text: 'text-emerald-950', sub: 'text-emerald-700' };
+        if (empty >= 3) return { bg: 'bg-amber-100 hover:bg-amber-200/80 border-amber-400', text: 'text-amber-950', sub: 'text-amber-800' };
+        return { bg: 'bg-slate-200 hover:bg-slate-300/80 border-slate-400', text: 'text-slate-600', sub: 'text-slate-500' };
+      }
+      if (empty >= 3) return { bg: 'bg-emerald-100 hover:bg-emerald-200/80 border-emerald-500', text: 'text-emerald-950', sub: 'text-emerald-700' };
+      return { bg: 'bg-slate-200 hover:bg-slate-300/80 border-slate-400', text: 'text-slate-600', sub: 'text-slate-500' };
+    }
+
+    function isDimmed(unit) {
+      if (state.filter === 'all') return false;
+      const empty = countEmpty(unit);
+      if (state.filter === 'group2') return !(unit.type === 'table' && empty >= 2);
+      if (state.filter === 'group4') return !(unit.type === 'table' && empty >= 4);
+      if (state.filter === 'group5') return !(unit.type === 'table' && empty >= 5);
+      return false;
+    }
+
+    function renderCounterRow() {
+      const container = document.getElementById('counterRow');
+      container.innerHTML = '';
+      state.units.filter((u) => u.type === 'counter').forEach((booth) => {
+        const dim = state.filter !== 'all';
+        const wrap = document.createElement('div');
+        wrap.className = `flex gap-1 p-1 rounded bg-white border border-slate-300 ${dim ? 'opacity-30' : ''}`;
+        booth.seats.forEach((status, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          let cls = 'bg-emerald-100 border-emerald-500 text-emerald-900';
+          if (status === 'occupied') cls = 'bg-slate-600 border-slate-700 text-white';
+          else if (status === 'baggage') cls = 'baggage-pattern border-amber-400 text-amber-950';
+          btn.className = `w-8 h-9 rounded border flex flex-col items-center justify-center transition active:scale-95 ${cls}`;
+          btn.innerHTML = `<span class="text-[9px] font-mono opacity-75 leading-none">${booth.seatLabels[idx]}</span><span class="text-[11px] font-extrabold leading-tight">${status === 'empty' ? '空' : status === 'occupied' ? '満' : '荷'}</span>`;
+          btn.addEventListener('click', () => {
+            booth.seats[idx] = nextSeatStatus(booth.seats[idx]);
+            renderAll();
+          });
+          wrap.appendChild(btn);
+        });
+        container.appendChild(wrap);
+      });
+    }
+
+    function createTableBtn(unit) {
+      const empty = countEmpty(unit);
+      const style = getTableStyle(unit);
+      const dim = isDimmed(unit);
+      const highlight = state.filter !== 'all' && !dim;
+      const isV = unit.orientation === 'vertical';
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = [
+        'relative rounded-xl border-2 transition active:scale-95 flex flex-col items-center justify-center',
+        isV ? 'h-24 w-full max-w-[74px] mx-auto' : (unit.capacity === 4 ? 'h-14 w-4/5 mx-auto' : 'h-14 w-full'),
+        style.bg,
+        dim ? 'opacity-25' : '',
+        highlight ? 'group-highlight' : '',
+      ].join(' ');
+
+      btn.innerHTML = `
+        <span class="text-[9px] font-mono ${style.sub} leading-none">${unit.id}</span>
+        <span class="text-base sm:text-lg font-extrabold ${style.text} leading-tight mt-0.5">
+          空き<span class="font-mono">${empty}</span>
+        </span>
+      `;
+      btn.addEventListener('click', () => openUnitModal(unit.id));
+      return btn;
+    }
+
+    function renderTables() {
+      const rows = [1, 2, 3, 4, 5].map((n) => document.getElementById(`row${n}Container`));
+      rows.forEach((r) => (r.innerHTML = ''));
+
+      state.units.filter((u) => u.row === 1).forEach((u) => rows[0].appendChild(createTableBtn(u)));
+      state.units.filter((u) => u.row === 2).forEach((u) => rows[1].appendChild(createTableBtn(u)));
+      rows[1].appendChild(document.createElement('div'));
+
+      state.units.filter((u) => u.row === 3).forEach((u) => rows[2].appendChild(createTableBtn(u)));
+      const fixture = document.createElement('div');
+      fixture.className = 'col-span-2 flex items-center gap-2 pl-1';
+      fixture.innerHTML = `
+        <div class="w-8 h-8 border-2 border-slate-500 pillar-cross rounded-xs shrink-0" title="柱"></div>
+        <div class="h-8 px-4 bg-white border-2 border-slate-500 rounded-xs flex items-center justify-center text-xs font-bold text-slate-700">箸</div>
+      `;
+      rows[2].appendChild(fixture);
+
+      state.units.filter((u) => u.row === 4).forEach((u) => rows[3].appendChild(createTableBtn(u)));
+      rows[3].appendChild(document.createElement('div'));
+      state.units.filter((u) => u.row === 5).forEach((u) => rows[4].appendChild(createTableBtn(u)));
+      rows[4].appendChild(document.createElement('div'));
+    }
+
+    function applyMapScale() {
+      const wrapper = document.getElementById('mapScrollWrapper');
+      const scaleEl = document.getElementById('mapScaleContainer');
+      const inner = document.getElementById('floorMapInner');
+      const label = document.getElementById('mapZoomLabel');
+      if (!wrapper || !scaleEl || !inner) return;
+
+      if (state.mapFitMode && window.innerWidth < 768) {
+        const scale = Math.min(1, wrapper.clientWidth / 740);
+        scaleEl.style.transform = `scale(${scale})`;
+        scaleEl.style.width = '740px';
+        scaleEl.style.height = `${inner.offsetHeight * scale + 14}px`;
+        wrapper.classList.remove('overflow-x-auto');
+        wrapper.classList.add('overflow-hidden');
+        label.textContent = '拡大表示';
+      } else {
+        scaleEl.style.transform = '';
+        scaleEl.style.width = '';
+        scaleEl.style.height = '';
+        wrapper.classList.add('overflow-x-auto');
+        wrapper.classList.remove('overflow-hidden');
+        label.textContent = '全体表示';
+      }
+    }
+
+    function updateSummaries() {
+      const counterEmpty = state.units.filter((u) => u.type === 'counter').reduce((a, u) => a + countEmpty(u), 0);
+      const tableEmpty = state.units.filter((u) => u.type === 'table').reduce((a, u) => a + countEmpty(u), 0);
+      const totalEmpty = counterEmpty + tableEmpty;
+      const rate = Math.round(((128 - totalEmpty) / 128) * 100);
+      const waitMin = state.queueCount === 0 ? 0 : Math.max(1, Math.round(state.queueCount * 0.5));
+
+      document.getElementById('counterEmptyCount').textContent = counterEmpty;
+      document.getElementById('tableEmptyCount').textContent = tableEmpty;
+      document.getElementById('queueCountSummary').textContent = state.queueCount;
+      document.getElementById('queueWaitMinSummary').textContent = waitMin;
+      document.getElementById('simQueueCount').textContent = `${state.queueCount}人`;
+      document.getElementById('mapQueueCount').textContent = state.queueCount;
+
+      const icons = document.getElementById('mapQueueIcons');
+      const nIcons = Math.min(state.queueCount, 8);
+      icons.innerHTML = nIcons === 0 ? '<span class="text-[10px] text-emerald-700">なし</span>' : '🧍'.repeat(nIcons) + (state.queueCount > 8 ? '+' : '');
+
+      const badge = document.getElementById('congestionBadge');
+      const text = document.getElementById('congestionBadgeText');
+      if (rate < 55) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        text.textContent = '空いています';
+      } else if (rate < 80) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200';
+        text.textContent = 'やや混雑';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200';
+        text.textContent = '混雑中';
+      }
+
+      const now = new Date();
+      document.getElementById('lastUpdatedTime').textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      document.getElementById('jsonStreamOutput').textContent = JSON.stringify({
+        timestamp: now.toISOString(),
+        business_hours: '11:30-13:00',
+        summary: { counter_empty: counterEmpty, table_empty: tableEmpty, total_empty: totalEmpty },
+        order_queue: { beta: true, count: state.queueCount, wait_min: waitMin },
+      }, null, 2);
+
+      checkNotificationTriggers(counterEmpty, tableEmpty, totalEmpty, rate);
+    }
+
+    function renderAll() {
+      renderCounterRow();
+      renderTables();
+      updateSummaries();
+      applyMapScale();
+      if (state.selectedUnitId) renderModalSeats();
+    }
+
+    // モーダル
+    function openUnitModal(id) {
+      state.selectedUnitId = id;
+      renderModalSeats();
+      const m = document.getElementById('unitModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeUnitModal() {
+      state.selectedUnitId = null;
+      const m = document.getElementById('unitModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+      document.body.style.overflow = '';
+    }
+
+    function createModalSeatBtn(unit, idx) {
+      const st = unit.seats[idx];
+      let cls = 'bg-white border-emerald-500 text-emerald-700';
+      if (st === 'occupied') cls = 'bg-slate-700 border-slate-800 text-white';
+      else if (st === 'baggage') cls = 'baggage-pattern border-amber-400 text-amber-950';
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `w-16 h-13 py-2 rounded-xl border-2 flex flex-col items-center justify-center transition active:scale-95 ${cls}`;
+      btn.innerHTML = `<span class="text-[10px] font-mono opacity-70">席${idx + 1}</span><span class="text-xs font-bold">${getStatusLabel(st)}</span>`;
+      btn.addEventListener('click', () => {
+        unit.seats[idx] = nextSeatStatus(unit.seats[idx]);
+        renderAll();
+      });
+      return btn;
+    }
+
+    function renderModalSeats() {
+      const unit = state.units.find((u) => u.id === state.selectedUnitId);
+      if (!unit) return;
+      document.getElementById('modalUnitId').textContent = unit.id;
+      document.getElementById('modalUnitTitle').textContent = `${unit.capacity}人掛けテーブル`;
+      document.getElementById('modalUnitSummary').textContent = `空き ${countEmpty(unit)} / ${unit.capacity} 席`;
+
+      const layout = document.getElementById('modalSeatLayout');
+      layout.innerHTML = '';
+      const half = unit.capacity / 2;
+
+      if (unit.orientation === 'horizontal') {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-col items-center gap-2.5 w-full';
+        const top = document.createElement('div');
+        top.className = 'flex gap-2';
+        for (let i = 0; i < half; i++) top.appendChild(createModalSeatBtn(unit, i));
+        const bar = document.createElement('div');
+        bar.className = 'w-full max-w-[216px] h-7 rounded-lg bg-slate-200/80 flex items-center justify-center text-[11px] font-bold text-slate-500';
+        bar.textContent = unit.id;
+        const bot = document.createElement('div');
+        bot.className = 'flex gap-2';
+        for (let i = half; i < unit.capacity; i++) bot.appendChild(createModalSeatBtn(unit, i));
+        wrap.append(top, bar, bot);
+        layout.appendChild(wrap);
+      } else {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex items-center gap-3';
+        const left = document.createElement('div');
+        left.className = 'flex flex-col gap-2';
+        for (let i = 0; i < half; i++) left.appendChild(createModalSeatBtn(unit, i));
+        const bar = document.createElement('div');
+        bar.className = 'w-9 h-44 rounded-lg bg-slate-200/80 flex items-center justify-center text-[11px] font-bold text-slate-500';
+        bar.textContent = unit.id;
+        const right = document.createElement('div');
+        right.className = 'flex flex-col gap-2';
+        for (let i = half; i < unit.capacity; i++) right.appendChild(createModalSeatBtn(unit, i));
+        wrap.append(left, bar, right);
+        layout.appendChild(wrap);
+      }
+    }
+
+    function renderDailyMenus() {
+      document.getElementById('dailyMenuGrid').innerHTML = DAILY_MENUS.map((m) => `
+        <article class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs flex items-center gap-3.5">
+          <div class="w-12 h-12 rounded-xl bg-slate-50 flex items-center justify-center text-2xl shrink-0">${m.icon}</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-slate-400">${m.tag}</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${m.statusCls}">${m.status}</span>
+            </div>
+            <h3 class="text-sm font-bold text-slate-900 truncate mt-0.5">${m.name}</h3>
+            <div class="flex items-baseline gap-2.5 mt-1 text-xs">
+              <span class="font-extrabold font-mono text-slate-900">¥${m.price}</span>
+              <span class="text-slate-400 font-mono">${m.kcal} kcal</span>
+            </div>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function renderTrendChart() {
+      const chart = document.getElementById('trendChartContainer');
+      const labels = document.getElementById('trendLabelsContainer');
+      chart.querySelectorAll('.trend-col').forEach((e) => e.remove());
+      labels.innerHTML = '';
+      TREND_DATA.forEach((d) => {
+        const color = d.rate >= 80 ? 'bg-rose-500' : d.rate >= 55 ? 'bg-amber-400' : 'bg-emerald-500';
+        const col = document.createElement('div');
+        col.className = 'trend-col flex-1 h-full flex flex-col items-center justify-end relative z-10';
+        col.innerHTML = `<span class="text-[10px] font-mono font-bold text-slate-500 mb-1">${d.rate}%</span><div class="w-full max-w-[28px] rounded-t-md ${color}" style="height:${d.rate}%"></div>`;
+        chart.appendChild(col);
+        const lbl = document.createElement('div');
+        lbl.className = 'flex-1 text-center';
+        lbl.textContent = d.time;
+        labels.appendChild(lbl);
+      });
+    }
+
+    // シミュレーター
+    function simulateTick() {
+      if (!state.autoSim) return;
+      for (let i = 0; i < 4; i++) {
+        const u = state.units[Math.floor(Math.random() * state.units.length)];
+        const idx = Math.floor(Math.random() * u.seats.length);
+        const r = Math.random();
+        u.seats[idx] = r < 0.48 ? 'empty' : r < 0.93 ? 'occupied' : 'baggage';
+      }
+      state.queueCount = Math.max(0, Math.min(20, state.queueCount + Math.floor(Math.random() * 3) - 1));
+      renderAll();
+    }
+
+    function applyPreset(mode) {
+      const map = {
+        peak: { occ: 0.84, bag: 0.06, q: 14, msg: '昼ピークを再現しました' },
+        quiet: { occ: 0.18, bag: 0.03, q: 2, msg: '空き時間帯を再現しました' },
+        closing: { occ: 0.25, bag: 0.04, q: 1, msg: '閉店間際を再現しました' },
+      }[mode];
+      state.queueCount = map.q;
+      state.units.forEach((u) => (u.seats = createInitialSeats(u.capacity, map.occ, map.bag)));
+      renderAll();
+      showToast(map.msg);
+    }
+
+    // タブ切替
+    function switchTab(name) {
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        const active = b.dataset.tab === name;
+        b.className = active
+          ? 'tab-btn active px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition'
+          : 'tab-btn px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition';
+      });
+      document.querySelectorAll('.mobile-tab-btn').forEach((b) => {
+        const active = b.dataset.tab === name;
+        b.className = active
+          ? 'mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-emerald-700 font-bold transition'
+          : 'mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium transition';
+      });
+      document.querySelectorAll('.tab-content').forEach((s) => s.classList.add('hidden'));
+      document.getElementById(`tab-${name}`).classList.remove('hidden');
+      if (name === 'map') applyMapScale();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // 通知設定
+    function loadNotificationSettings() {
+      try {
+        const saved = localStorage.getItem('cafeteria_notify_settings_v1');
+        if (saved) state.notifications = { ...DEFAULT_NOTIFY_SETTINGS, ...JSON.parse(saved) };
+      } catch (e) {}
+      syncNotificationUI();
+    }
+
+    function syncNotificationUI() {
+      const n = state.notifications;
+      document.getElementById('notifyMasterToggle').checked = n.master;
+      document.getElementById('notifySeatToggle').checked = n.seatAlert;
+      document.getElementById('notifySeatArea').value = n.seatArea;
+      document.getElementById('notifySeatThreshold').value = n.seatThreshold;
+      document.getElementById('notifySeatThresholdVal').textContent = n.seatThreshold;
+      document.getElementById('notifyQuietToggle').checked = n.quietAlert;
+      document.getElementById('notifyQueueToggle').checked = n.queueAlert;
+      document.getElementById('notifyQueueThreshold').value = n.queueThreshold;
+      document.getElementById('notifyQueueThresholdVal').textContent = n.queueThreshold;
+      document.getElementById('notifyMenuToggle').checked = n.menuDaily;
+      document.getElementById('notifyOpenToggle').checked = n.openRemind;
+      document.getElementById('notifyLoToggle').checked = n.loRemind;
+      document.getElementById('notifySettingsBody').classList.toggle('opacity-45', !n.master);
+      document.getElementById('notifySettingsBody').classList.toggle('pointer-events-none', !n.master);
+    }
+
+    function readNotificationUI() {
+      state.notifications = {
+        master: document.getElementById('notifyMasterToggle').checked,
+        seatAlert: document.getElementById('notifySeatToggle').checked,
+        seatArea: document.getElementById('notifySeatArea').value,
+        seatThreshold: Number(document.getElementById('notifySeatThreshold').value),
+        quietAlert: document.getElementById('notifyQuietToggle').checked,
+        queueAlert: document.getElementById('notifyQueueToggle').checked,
+        queueThreshold: Number(document.getElementById('notifyQueueThreshold').value),
+        menuDaily: document.getElementById('notifyMenuToggle').checked,
+        openRemind: document.getElementById('notifyOpenToggle').checked,
+        loRemind: document.getElementById('notifyLoToggle').checked,
+      };
+    }
+
+    function showPushNotification(title, body) {
+      const c = document.getElementById('notificationBannerContainer');
+      const card = document.createElement('div');
+      card.className = 'notify-slide-in pointer-events-auto bg-white border border-slate-200 shadow-lg rounded-2xl p-3.5 flex items-start justify-between gap-3';
+      card.innerHTML = `
+        <div class="min-w-0">
+          <p class="text-xs font-extrabold text-slate-900">${title}</p>
+          <p class="text-xs text-slate-600 mt-0.5">${body}</p>
+        </div>
+        <button type="button" class="text-slate-400 hover:text-slate-600 text-xs px-1">✕</button>
+      `;
+      card.querySelector('button').addEventListener('click', () => card.remove());
+      c.appendChild(card);
+      setTimeout(() => {
+        card.style.opacity = '0';
+        card.style.transition = 'opacity 0.25s';
+        setTimeout(() => card.remove(), 250);
+      }, 4000);
+    }
+
+    function checkNotificationTriggers(counterEmpty, tableEmpty, totalEmpty, rate) {
+      const n = state.notifications;
+      if (!n.master) return;
+      const now = Date.now();
+      const cd = 20000;
+      if (n.seatAlert && now - state.lastAlertTimestamps.seat > cd) {
+        const val = n.seatArea === 'counter' ? counterEmpty : n.seatArea === 'table' ? tableEmpty : totalEmpty;
+        const lbl = n.seatArea === 'counter' ? 'カウンター席' : n.seatArea === 'table' ? 'テーブル席' : '食堂全体';
+        if (val >= n.seatThreshold) {
+          state.lastAlertTimestamps.seat = now;
+          showPushNotification('空き席アラート', `${lbl}の空きが ${val} 席になりました`);
+        }
+      }
+      if (n.queueAlert && now - state.lastAlertTimestamps.queue > cd && state.queueCount <= n.queueThreshold) {
+        state.lastAlertTimestamps.queue = now;
+        showPushNotification('注文待ち列アラート', `待ち人数が約 ${state.queueCount} 人になりました`);
+      }
+      if (n.quietAlert && now - state.lastAlertTimestamps.quiet > cd && rate < 55) {
+        state.lastAlertTimestamps.quiet = now;
+        showPushNotification('混雑緩和', `現在の混雑率は ${rate}% です`);
+      }
+    }
+
+    function showToast(msg) {
+      const c = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = 'bg-slate-900 text-white text-xs font-medium px-4 py-2 rounded-xl shadow-md mb-2 transition-opacity duration-300';
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2000);
+    }
+
+    // 初期化
+    document.addEventListener('DOMContentLoaded', () => {
+      initUnitsData();
+      loadNotificationSettings();
+      renderDailyMenus();
+      renderTrendChart();
+      renderAll();
+      state.simIntervalId = setInterval(simulateTick, 3500);
+
+      window.addEventListener('resize', applyMapScale);
+
+      document.querySelectorAll('.tab-btn, .mobile-tab-btn').forEach((b) => {
+        b.addEventListener('click', () => switchTab(b.dataset.tab));
+      });
+      document.getElementById('goToMenuBanner').addEventListener('click', () => switchTab('menu'));
+
+      document.getElementById('toggleDemoBtn').addEventListener('click', () => {
+        document.getElementById('demoDrawer').classList.toggle('hidden');
+      });
+
+      document.getElementById('toggleMapZoomBtn').addEventListener('click', () => {
+        state.mapFitMode = !state.mapFitMode;
+        applyMapScale();
+      });
+
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.filter = btn.dataset.filter;
+          document.querySelectorAll('.filter-btn').forEach((b) => {
+            const active = b.dataset.filter === state.filter;
+            b.className = active
+              ? 'filter-btn active px-3 py-1.5 rounded-full text-xs font-bold bg-slate-900 text-white transition shrink-0'
+              : 'filter-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition shrink-0';
+          });
+          renderAll();
+        });
+      });
+
+      document.getElementById('toggleAutoSimBtn').addEventListener('click', (e) => {
+        state.autoSim = !state.autoSim;
+        e.target.textContent = state.autoSim ? '自動更新 ON' : '自動更新 OFF';
+        e.target.className = state.autoSim
+          ? 'px-2.5 py-1 rounded-md font-bold bg-emerald-600 text-white hover:bg-emerald-500 transition'
+          : 'px-2.5 py-1 rounded-md font-bold bg-slate-700 text-slate-300 hover:bg-slate-600 transition';
+        document.getElementById('livePing').classList.toggle('hidden', !state.autoSim);
+      });
+
+      document.getElementById('presetPeakBtn').addEventListener('click', () => applyPreset('peak'));
+      document.getElementById('presetQuietBtn').addEventListener('click', () => applyPreset('quiet'));
+      document.getElementById('presetClosingBtn').addEventListener('click', () => applyPreset('closing'));
+
+      document.getElementById('queueMinusBtn').addEventListener('click', () => {
+        state.queueCount = Math.max(0, state.queueCount - 1);
+        renderAll();
+      });
+      document.getElementById('queuePlusBtn').addEventListener('click', () => {
+        state.queueCount = Math.min(30, state.queueCount + 1);
+        renderAll();
+      });
+
+      document.getElementById('closeModalBtn').addEventListener('click', closeUnitModal);
+      document.getElementById('unitModal').addEventListener('click', (e) => {
+        if (e.target.id === 'unitModal') closeUnitModal();
+      });
+
+      document.getElementById('copyJsonBtn').addEventListener('click', () => {
+        const ta = document.createElement('textarea');
+        ta.value = document.getElementById('jsonStreamOutput').textContent;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('JSONをコピーしました');
+      });
+
+      document.getElementById('notifyMasterToggle').addEventListener('change', () => {
+        readNotificationUI();
+        syncNotificationUI();
+      });
+      document.getElementById('notifySeatThreshold').addEventListener('input', (e) => {
+        document.getElementById('notifySeatThresholdVal').textContent = e.target.value;
+      });
+      document.getElementById('notifyQueueThreshold').addEventListener('input', (e) => {
+        document.getElementById('notifyQueueThresholdVal').textContent = e.target.value;
+      });
+      document.getElementById('testNotifyBtn').addEventListener('click', () => {
+        if (!document.getElementById('notifyMasterToggle').checked) {
+          showToast('通知をONにしてからお試しください');
+          return;
+        }
+        showPushNotification('テスト通知', '現在テーブル席に余裕があります。');
+      });
+      document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+        readNotificationUI();
+        state.lastAlertTimestamps = { seat: 0, queue: 0, quiet: 0 };
+        try { localStorage.setItem('cafeteria_notify_settings_v1', JSON.stringify(state.notifications)); } catch (e) {}
+        showToast('設定を保存しました');
+      });
+      document.getElementById('resetSettingsBtn').addEventListener('click', () => {
+        state.notifications = { ...DEFAULT_NOTIFY_SETTINGS };
+        syncNotificationUI();
+        try { localStorage.removeItem('cafeteria_notify_settings_v1'); } catch (e) {}
+        showToast('初期値に戻しました');
+      });
+    });
+  </script>
+</body>
+</html>
